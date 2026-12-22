@@ -1,6 +1,7 @@
 """One long-lived local Kokoro process. Only text and PCM cross the boundary."""
 
 import os
+import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
@@ -8,6 +9,7 @@ from multiprocessing import get_context
 import httpx
 import numpy as np
 
+from dubbing.core.cuda import load_cuda_libraries
 from dubbing.core.storage import atomic, checksum, local
 
 ASSETS = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
@@ -35,18 +37,58 @@ def assets():
     return [str(path) for path in paths], HASHES
 
 
-def _load(paths):
-    global engine
+def _load(paths, device="cpu"):
+    global engine, phonemizers
+    runtime = local(".runtime/ort-cuda")
+    if device != "cpu" and (runtime / "onnxruntime").is_dir():
+        sys.path.insert(0, str(runtime))
+    import onnxruntime as ort
     from kokoro_onnx import Kokoro
 
-    engine = Kokoro(*paths)
-    return engine.get_voices()
+    providers = ["CPUExecutionProvider"]
+    if device != "cpu" and "CUDAExecutionProvider" in ort.get_available_providers():
+        try:
+            if os.name == "nt":
+                global cuda_handles
+                cuda_handles = load_cuda_libraries(
+                    extra=runtime,
+                    libraries=(
+                        "cudart64_12.dll",
+                        "cufft64_11.dll",
+                        "cublas64_12.dll",
+                        "cudnn64_9.dll",
+                    ),
+                )
+        except RuntimeError:
+            if device == "cuda":
+                raise
+        else:
+            providers.insert(
+                0, ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"})
+            )
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = min(4, os.cpu_count() or 1)
+    session = ort.InferenceSession(paths[0], sess_options=options, providers=providers)
+    engine = Kokoro.from_session(session, paths[1])
+    phonemizers = {}
+    active = session.get_providers()[0]
+    return engine.get_voices(), active
 
 
 def _speak(text, voice):
-    audio, rate = engine.create(
-        text, voice=voice, lang="en-gb" if voice.startswith("b") else "en-us"
-    )
+    from phonemizer.backend import EspeakBackend
+
+    language = "en-gb" if voice.startswith("b") else "en-us"
+    if language not in phonemizers:
+        phonemizers[language] = EspeakBackend(
+            language, preserve_punctuation=True, with_stress=True
+        )
+    normalized = engine.tokenizer.normalize_text(text)
+    converted = phonemizers[language].phonemize([normalized], strip=True)[0]
+    phonemes = "".join(
+        symbol for symbol in converted if symbol in engine.tokenizer.vocab
+    ).strip()
+    audio, rate = engine.create(phonemes, voice=voice, is_phonemes=True)
     if rate != 24000 or not len(audio) or not np.isfinite(audio).all():
         raise ValueError("Kokoro returned invalid speech.")
     active = np.flatnonzero(np.abs(audio) > 0.002)
@@ -58,15 +100,23 @@ def _speak(text, voice):
 
 
 class Speech:
-    def __init__(self, report):
+    def __init__(self, report, device="auto"):
         self.report = report
+        self.device = device
         self.pool = ProcessPoolExecutor(1, mp_context=get_context("spawn"))
 
     def __enter__(self):
         start = time.monotonic()
         try:
             paths, self.signature = assets()
-            self.voices = self.pool.submit(_load, paths).result()
+            self.voices, provider = self.pool.submit(_load, paths, self.device).result()
+            if self.device == "cuda" and provider != "CUDAExecutionProvider":
+                raise RuntimeError(
+                    "Kokoro CUDA unavailable. See the GPU setup in README.md or choose --tts-device cpu."
+                )
+            self.signature = (*self.signature, provider)
+            self.report.data["kokoro_provider"] = provider
+            self.report.log("Kokoro", provider)
             self.report.times["Kokoro setup"] += time.monotonic() - start
             return self
         except BaseException:

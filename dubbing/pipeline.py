@@ -13,16 +13,17 @@ from dubbing.core.storage import (
     read,
 )
 from dubbing.media.export import export
-from dubbing.media.ffmpeg import extract
+from dubbing.media.ffmpeg import extract, silence_ranges
 from dubbing.media.ingest import acquire, check_space
 from dubbing.synthesis.kokoro import Speech, assets
 from dubbing.synthesis.render import render
 from dubbing.synthesis.timing import assemble
 from dubbing.transcription.phrases import build
 from dubbing.transcription.speakers import assign, diarize, voices
-from dubbing.transcription.whisper import transcribe
-from dubbing.translation.direct import pair_lines
+from dubbing.transcription.whisper import transcribe, whisper_worker
+from dubbing.translation.direct import pair_lines, time_english
 from dubbing.translation.gemini import Gemini
+from dubbing.translation.indic import translate as translate_indic
 
 
 def edits(folder, lines):
@@ -51,17 +52,37 @@ def process(args, media, cache, report, client):
     check_space(media.path.stat().st_size + media.duration_ms * 200)
     with report.stage("Extract"):
         path = extract(media, cache)
-    with report.stage("Recognition"):
-        words = transcribe(path, media, args, cache, report)
-        jsonl(folder / "source_words.jsonl", map(asdict, words))
     english = None
-    if client is None:
-        with report.stage("Whisper translation"):
-            english = (
-                words
-                if report.data["language"] == "en"
-                else transcribe(path, media, args, cache, report, task="translate")
-            )
+    translator = args.translator
+    with whisper_worker() as worker:
+        if args.fast:
+            with report.stage("Whisper translation"):
+                english = transcribe(
+                    path, media, args, cache, report, task="translate", worker=worker
+                )
+            words = None
+        else:
+            with report.stage("Recognition"):
+                words = transcribe(path, media, args, cache, report, worker=worker)
+                jsonl(folder / "source_words.jsonl", map(asdict, words))
+            if translator == "auto":
+                translator = "indic" if report.data["language"] == "hi" else "whisper"
+            if client is None and translator == "whisper":
+                with report.stage("Whisper translation"):
+                    english = (
+                        words
+                        if report.data["language"] == "en"
+                        else transcribe(
+                            path,
+                            media,
+                            args,
+                            cache,
+                            report,
+                            task="translate",
+                            worker=worker,
+                        )
+                    )
+    report.data["translator_used"] = translator
     if args.speakers == "auto":
         with report.stage("Speaker assignment"):
             turns = diarize(path, media.offset_ms, args.device, cache)
@@ -70,21 +91,29 @@ def process(args, media, cache, report, client):
             else:
                 english = list(assign(english, turns))
     with report.stage("Phrases"):
-        lines = (
-            build(words, media.duration_ms)
-            if english is None
-            else pair_lines(words, english, media.duration_ms, keep_clauses=args.raw)
-        )
+        if args.fast:
+            lines = time_english(
+                english, media.duration_ms, silence_ranges(path, media.offset_ms)
+            )
+        elif english is None:
+            lines = build(words, media.duration_ms)
+        else:
+            lines = pair_lines(words, english, media.duration_ms, keep_clauses=args.raw)
+        if translator == "indic":
+            with report.stage("IndicTrans2 translation"):
+                translate_indic(lines, cache, report)
         cache.settings["voices"] = voices(lines, folder, args.voice)
         jsonl(folder / "transcript.jsonl", map(asdict, lines))
         cache.commit(
             "transcript.jsonl",
-            fingerprint(list(map(asdict, words)), list(map(asdict, english or []))),
+            fingerprint(
+                list(map(asdict, words or [])), list(map(asdict, english or []))
+            ),
         )
         corrections = {} if args.raw else edits(folder, lines)
         report.data["edited_lines"] = len(corrections)
         report.log("Phrases", f"{len(lines)} lines")
-    with report.stage("Dubbing"), Speech(report) as speech:
+    with report.stage("Dubbing"), Speech(report, args.tts_device) as speech:
         render(lines, client, speech, cache, report, corrections)
     with report.stage("Assembly"):
         timeline = assemble(lines, media.duration_ms, folder)
@@ -117,7 +146,13 @@ def run(args, key, start):
                 assets()
             with report.stage("Download"):
                 media, digest = acquire(key, base, args.resume, report)
-                folder = media.path.parent / "raw" if args.raw else media.path.parent
+                folder = (
+                    media.path.parent / "fast"
+                    if args.fast
+                    else (media.path.parent / "raw" if args.raw else media.path.parent)
+                )
+                if args.translator in {"auto", "indic"}:
+                    folder = media.path.parent / f"{args.translator}-{args.model}"
                 settings = {
                     "video_id": key,
                     "source_sha256": digest,
@@ -127,6 +162,7 @@ def run(args, key, start):
                     "speakers": args.speakers,
                     "translator": args.translator,
                     "raw": args.raw,
+                    "fast": args.fast,
                     "gemini": args.gemini_model if client else None,
                     "partition_seconds": args.partition_seconds,
                 }

@@ -21,10 +21,18 @@ def parser():
         default="medium",
     )
     cli.add_argument("--device", choices=["cpu", "cuda", "auto"], default="auto")
+    cli.add_argument("--tts-device", choices=["cpu", "cuda", "auto"], default="auto")
+    cli.add_argument(
+        "--fast",
+        action="store_true",
+        help="Use one Whisper pass and its English timings. Requires --raw.",
+    )
+    cli.add_argument("--batch-size", type=int, choices=range(1, 17), default=4)
+    cli.add_argument("--beam-size", type=int, choices=range(1, 6), default=5)
     cli.add_argument("--language", help="Source language code, e.g. hi, fr or de")
     cli.add_argument(
         "--translator",
-        choices=["whisper", "gemini"],
+        choices=["whisper", "indic", "auto", "gemini"],
         default="whisper",
         help="Translate speech directly with Whisper (default) or send source text to Gemini.",
     )
@@ -75,8 +83,14 @@ def configure():
 
 def validate(args):
     key = video_id(args.url)
-    if args.raw and args.translator != "whisper":
-        raise ValueError("--raw requires Whisper translation.")
+    if args.fast and not args.raw:
+        raise ValueError(
+            "--fast requires --raw because no source transcript is generated."
+        )
+    if args.fast and args.translator != "whisper":
+        raise ValueError("--fast is available only with --translator whisper.")
+    if args.raw and args.translator == "gemini":
+        raise ValueError("--raw requires a local translator.")
     args.output = local(args.output)
     if args.output.suffix.lower() not in {".mp4", ".mkv"} or args.output.is_relative_to(
         local("jobs")
@@ -102,7 +116,7 @@ def validate(args):
     for exe in ("ffmpeg", "ffprobe"):
         if not shutil.which(exe):
             raise ValueError(f"Install {exe} and add it to PATH.")
-    if args.translator == "whisper" and args.model == "large-v3-turbo":
+    if args.translator in {"whisper", "auto"} and args.model == "large-v3-turbo":
         raise ValueError(
             "Whisper Turbo is transcription-only. Use small, medium or large-v3 for direct translation."
         )

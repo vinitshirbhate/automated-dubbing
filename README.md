@@ -26,14 +26,28 @@ uv sync --managed-python --locked --extra cuda
 
 The first run downloads the video and missing model weights. Local inference can run offline once cached. Only the optional `--translator gemini` path sends text, context, IDs and timing budgets to Gemini, including prior wording for rewrites. That option requires `GEMINI_API_KEY` in the environment and can incur API charges.
 
+## Optional GPU and Hindi translation runtimes
+
+After installing the Windows CUDA extra and setting the project-local uv directories above, install CUDA 12 ONNX Runtime into its own directory. This keeps the two ONNX Runtime builds from overwriting each other.
+
+```powershell
+uv pip install --python .venv\Scripts\python.exe --target .runtime/ort-cuda --no-deps onnxruntime-gpu==1.21.1 nvidia-cuda-runtime-cu12==12.6.77 nvidia-cufft-cu12==11.3.0.4
+uv pip install --python .venv\Scripts\python.exe --target .runtime/indic sentencepiece==0.2.1
+```
+
+The second command enables the optional Hindi route. Its first use downloads the pinned [IndicTrans2 checkpoint](https://huggingface.co/adalat-ai/ct2-rotary-indictrans2-indic-en-dist-200M). Pair it with Turbo using `--translator indic --model large-v3-turbo`.
+
 ## Options
 
 | Option | Behavior |
 | --- | --- |
 | `--model medium` | Default for this Hindi recording. Try `small` for speed or `large-v3` for quality. [Whisper Turbo](https://github.com/openai/whisper#command-line-usage) is for transcription only. |
-| `--translator whisper` | Local direct translation by default. Use `gemini` for the original text translation and shortening workflow. |
+| `--translator whisper` | Local direct translation by default. Use `indic` for Hindi or `auto` to route Hindi through IndicTrans2 and other languages through Whisper. The `gemini` route requires an API key. |
 | `--raw` | Store an isolated Whisper run under `raw/`, ignore manual corrections and join clauses across spurious translated pauses if the source keeps speaking. Omit this flag for the editable phrase workflow. |
 | `--device auto` | Prefer CUDA if available. Automatic fallback to CPU for recognized GPU failures. Use `cpu` or `cuda` to require a specific device. |
+| `--tts-device auto` | Use CUDA for Kokoro when available. Use `cuda` to require it or `cpu` for CPU inference. |
+| `--fast --raw` | Use a single Whisper translation pass and its English timings. Writes to a separate job folder without a native transcript. |
+| `--batch-size 8 --beam-size 3` | Try different decoding settings. Defaults are batch 4 and beam 5. Beam size can change the translation. |
 | `--language hi` | Override automatic detection, for example with `hi`, `fr` or `de`. Check low-confidence detections in the transcript. |
 | `--voice af_heart` | Single English Kokoro preset. Defaults to `af_sky` for `--raw` and `af_heart` otherwise. |
 | `--gemini-model` | Override `GEMINI_MODEL` or the default `gemini-2.5-flash` with an available Flash model that supports structured responses. |
@@ -41,6 +55,8 @@ The first run downloads the video and missing model weights. Local inference can
 | `--resume` | Check existing hashes and reuse verified source, recognition, translations and speech clips. Assembly and output verification run again. |
 | `--overwrite` | Explicitly authorize replacement of an existing final output, including the MKV fallback. |
 | `--speakers auto` | Optional Community-1 diarization. Requires additional setup below. |
+
+For a quick CUDA dub, use `--fast --raw --device cuda --tts-device cuda`. The fast path uses source silence to extend timing windows and combine some short adjacent cues. The standard path provides the native transcript and source-to-English alignment for review.
 
 For a longer recording, start with an audition and benchmark before choosing a model.
 
@@ -74,7 +90,7 @@ docs/                 Assignment, requirements and architecture
 2. [Recognition](dubbing/transcription/whisper.py) runs Faster-Whisper with Silero VAD, beam size 5 and word timestamps in a child process. GPU batches step down from 4 to 2 to 1 on memory pressure. [Partitions](dubbing/transcription/partitions.py) uses pauses or a second of context and restores the audio offset.
 3. [Speakers](dubbing/transcription/speakers.py) optionally labels words before [phrases](dubbing/transcription/phrases.py) groups them at pauses, punctuation and speaker changes. Timings stay in Python.
 4. Whisper runs `task="translate"` on the audio. The separate native transcript provides timing and review context. [Direct alignment](dubbing/translation/direct.py) pairs phrases by time because languages can reorder words. The phrase pairs are approximate. English inputs reuse recognition. The optional [Gemini route](dubbing/translation/batches.py) instead translates batches of 20 source phrases.
-5. [Speech](dubbing/synthesis/kokoro.py) keeps one local Kokoro-82M ONNX CPU worker alive. [Render](dubbing/synthesis/render.py) fits each clip using [timing](dubbing/synthesis/timing.py). Borrow at most 250 ms while preserving 100 ms of the next pause. Cap FFmpeg atempo at 1.10× and remeasure. Only Gemini can request two shorter translations. A failed fit keeps the complete clip and blocks export for review.
+5. [Speech](dubbing/synthesis/kokoro.py) keeps one local Kokoro-82M ONNX worker alive. [Render](dubbing/synthesis/render.py) fits each clip using [timing](dubbing/synthesis/timing.py). Borrow at most 250 ms while preserving 100 ms of the next pause. Cap FFmpeg atempo at 1.10× and remeasure. Only Gemini can request two shorter translations. A failed fit keeps the complete clip and blocks export for review.
 6. Place clips at absolute 24 kHz sample positions, including ending silence. [Export](dubbing/media/export.py) stream-copies the video, encodes English AAC, probes tracks and decodes the result. It checks the duration gap, clipping and missing speech energy. MP4 failures trigger an MKV attempt. Use the printed output path.
 
 ## Inspect and recover

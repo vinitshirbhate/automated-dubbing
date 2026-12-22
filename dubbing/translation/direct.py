@@ -7,6 +7,50 @@ from itertools import pairwise
 from dubbing.transcription.phrases import build, set_windows
 
 
+def time_english(words, duration, silences):
+    """Keep English timestamps and use source-audio pauses to size the windows."""
+    silence_ends = [end for _, end in silences]
+    connected = set()
+    for left, right in pairwise(words):
+        pause = bisect_right(silence_ends, left.end_ms)
+        quiet_between = pause < len(silences) and silences[pause][0] < right.start_ms
+        if 850 <= right.start_ms - left.end_ms <= 2500 and not quiet_between:
+            connected.add(right.start_ms)
+    lines = build(words, duration, direct=True, connected=connected)
+    for index, line in enumerate(lines):
+        next_start = lines[index + 1].start_ms if index + 1 < len(lines) else duration
+        limit = min(next_start, line.end_ms + 2500)
+        pause = bisect_right(silence_ends, line.end_ms)
+        if pause < len(silences):
+            limit = min(limit, max(silences[pause][0], line.end_ms))
+        line.end_ms = max(line.end_ms, limit)
+        line.english_text, line.source_text = line.source_text, ""
+    # Short cues often leave too little room for natural English. Join adjacent
+    # cues across a brief pause, within the same speaker turn.
+    cues = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if index < len(lines):
+            following = lines[index]
+            if (
+                line.end_ms - line.start_ms <= 4000
+                and 0 <= following.start_ms - line.end_ms <= 850
+                and following.end_ms - line.start_ms <= 12000
+                and line.speaker_id == following.speaker_id
+                and not line.review_reason
+                and not following.review_reason
+            ):
+                line.english_text += " " + following.english_text
+                line.end_ms = following.end_ms
+                index += 1
+        line.id = f"L{len(cues) + 1:05}"
+        cues.append(line)
+    set_windows(cues, duration)
+    return cues
+
+
 def _continuous_clauses(source, english):
     """Don't split on a translated comma when the source kept speaking."""
     ends = [word.end_ms for word in source]

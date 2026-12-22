@@ -8,7 +8,7 @@ from dubbing.cli import parser, validate
 from dubbing.core.records import Word
 from dubbing.core.storage import Cache
 from dubbing.synthesis.render import render
-from dubbing.translation.direct import pair_lines
+from dubbing.translation.direct import pair_lines, time_english
 
 URL = "https://youtu.be/9kvItuiSh2I"
 
@@ -54,6 +54,18 @@ def test_dont_join_real_silence():
         words, [Word(0, 900, " Hello,"), Word(1800, 2900, " world.")], 3000
     )
     assert len(lines) == 2
+
+
+def test_fast_timing_preserves_source_pause():
+    words = [
+        Word(0, 700, " Hello"),
+        Word(1700, 2000, " there."),
+        Word(4200, 4600, " Goodbye."),
+    ]
+    lines = time_english(words, 6000, [(2400, 4000), (5000, 6000)])
+    assert [line.english_text for line in lines] == ["Hello there.", "Goodbye."]
+    assert [line.end_ms for line in lines] == [2400, 5000]
+    assert all(not line.source_text for line in lines)
 
 
 def test_direct_overrun_never_calls_gemini(tmp_path):

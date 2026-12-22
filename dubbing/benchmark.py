@@ -18,6 +18,8 @@ def main():
     cli.add_argument("video", help="Local source file from a job")
     cli.add_argument("--device", choices=["cpu", "cuda", "auto"], default="auto")
     cli.add_argument("--language")
+    cli.add_argument("--batch-size", type=int, choices=range(1, 17), default=4)
+    cli.add_argument("--beam-size", type=int, choices=range(1, 6), default=5)
     cli.add_argument("--task", choices=("translate", "transcribe"), default="translate")
     cli.add_argument(
         "--full",
@@ -41,6 +43,8 @@ def main():
     root = (
         local("jobs/benchmarks") / checksum(media.path)[:16] / f"{args.task}-{duration}"
     )
+    if (args.batch_size, args.beam_size) != (4, 5):
+        root /= f"batch-{args.batch_size}-beam-{args.beam_size}"
     args.partition_seconds = 0
     failures = []
     with job_lock(root):

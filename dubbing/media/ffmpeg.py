@@ -1,6 +1,7 @@
 """Stream probing and FFmpeg execution. No shell commands or video encoding."""
 
 import json
+import re
 import subprocess
 import wave
 
@@ -33,6 +34,40 @@ def ffmpeg(*args, data=None):
         *args,
         data=data,
     )
+
+
+def silence_ranges(path, offset_ms):
+    """Read quiet intervals from the extracted audio for one-pass alignment."""
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-nostdin",
+            "-i",
+            str(path),
+            "-af",
+            "silencedetect=noise=-32dB:d=0.20",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if result.returncode:
+        raise MediaError("FFmpeg could not measure source pauses.")
+    start = None
+    ranges = []
+    for kind, value in re.findall(r"silence_(start|end): ([\d.]+)", result.stderr):
+        stamp = round(float(value) * 1000) + offset_ms
+        if kind == "start":
+            start = stamp
+        elif start is not None:
+            ranges.append((start, stamp))
+    return ranges
 
 
 def duration(stream, container):

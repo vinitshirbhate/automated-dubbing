@@ -53,6 +53,7 @@ def test_one_minute(tmp_path, monkeypatch, language):
     media = probe(source)
     assert media.offset_ms > 50000
     device = os.getenv("SMOKE_DEVICE", "cpu")
+    tts_device = os.getenv("SMOKE_TTS_DEVICE", "auto")
     args = parser().parse_args(
         [
             "stub",
@@ -62,6 +63,8 @@ def test_one_minute(tmp_path, monkeypatch, language):
             "gemini",
             "--device",
             device,
+            "--tts-device",
+            tts_device,
             "--partition-seconds",
             "20",
         ]
@@ -98,6 +101,8 @@ def test_one_minute(tmp_path, monkeypatch, language):
             assert report.data["language"] == language
             assert not report.data["warnings"]
             assert report.data["device"] == device
+            if tts_device == "cuda":
+                assert report.data["kokoro_provider"] == "CUDAExecutionProvider"
             assert probe(args.output, verify=True).duration_ms == 60000
             if resume:
                 assert cache.hits >= 4
