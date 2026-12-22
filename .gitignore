@@ -1,0 +1,24 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+.uv-*/
+.tmp/
+.models/
+.pytest_cache/
+pytest-cache-files-*/
+.ruff_cache/
+.env
+jobs/
+*.mp4
+*.mkv
+*.webm
+*.wav
+*.jsonl
+docs/*
