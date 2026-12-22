@@ -25,7 +25,7 @@ def parser():
     cli.add_argument(
         "--fast",
         action="store_true",
-        help="Use one Whisper pass and its English timings. Requires --raw.",
+        help="Use one Whisper pass and its English timings.",
     )
     cli.add_argument("--batch-size", type=int, choices=range(1, 17), default=4)
     cli.add_argument("--beam-size", type=int, choices=range(1, 6), default=5)
@@ -83,10 +83,6 @@ def configure():
 
 def validate(args):
     key = video_id(args.url)
-    if args.fast and not args.raw:
-        raise ValueError(
-            "--fast requires --raw because no source transcript is generated."
-        )
     if args.fast and args.translator != "whisper":
         raise ValueError("--fast is available only with --translator whisper.")
     if args.raw and args.translator == "gemini":

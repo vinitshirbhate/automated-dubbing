@@ -48,6 +48,49 @@ def time_english(words, duration, silences):
         line.id = f"L{len(cues) + 1:05}"
         cues.append(line)
     set_windows(cues, duration)
+    return attach_short_cues(cues, duration)
+
+
+def attach_short_cues(cues, duration):
+    """Keep timestamp fragments with their neighboring speech and preserve cue IDs."""
+    index = 0
+    while index < len(cues):
+        cue = cues[index]
+        if cue.window_ms >= 600 or cue.review_reason:
+            index += 1
+            continue
+        candidates = []
+        for neighbor in (index - 1, index + 1):
+            if not 0 <= neighbor < len(cues):
+                continue
+            other = cues[neighbor]
+            left, right = (other, cue) if neighbor < index else (cue, other)
+            gap = right.start_ms - left.end_ms
+            if (
+                other.speaker_id == cue.speaker_id
+                and not other.review_reason
+                and 0 <= gap <= 2000
+                and right.end_ms - left.start_ms <= 16000
+            ):
+                ends_sentence = left.english_text.endswith((".", "!", "?"))
+                candidates.append((ends_sentence, gap, neighbor))
+        if not candidates:
+            index += 1
+            continue
+        _, _, neighbor = min(candidates)
+        first, last = sorted((index, neighbor))
+        left, right = cues[first], cues[last]
+        cues[first : last + 1] = [
+            replace(
+                cues[neighbor],
+                start_ms=left.start_ms,
+                end_ms=right.end_ms,
+                english_text=f"{left.english_text} {right.english_text}",
+                window_ms=right.end_ms - left.start_ms,
+            )
+        ]
+        index = first
+    set_windows(cues, duration)
     return cues
 
 

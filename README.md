@@ -2,6 +2,9 @@
 
 Dub one YouTube recording into English from PowerShell. The program keeps the video stream, replaces all source audio with one English track, and verifies the result before publishing it. Use videos you have permission to process.
 
+See the [architecture and file guide](ARCHITECTURE.md) for the project map, optimization results and design tradeoffs.
+See the [optimized pipeline high-level design](SYSTEM_HLD.md) for system boundaries, GPU execution, recovery and publication.
+
 ## Run in this workspace
 
 Start in `E:\project\videodubbing`. The project uses uv, Python 3.11, FFmpeg, FFprobe and either Deno or Node.js. The interpreter, packages, weights and job files can all stay inside this folder.
@@ -46,7 +49,7 @@ The second command enables the optional Hindi route. Its first use downloads the
 | `--raw` | Store an isolated Whisper run under `raw/`, ignore manual corrections and join clauses across spurious translated pauses if the source keeps speaking. Omit this flag for the editable phrase workflow. |
 | `--device auto` | Prefer CUDA if available. Automatic fallback to CPU for recognized GPU failures. Use `cpu` or `cuda` to require a specific device. |
 | `--tts-device auto` | Use CUDA for Kokoro when available. Use `cuda` to require it or `cpu` for CPU inference. |
-| `--fast --raw` | Use a single Whisper translation pass and its English timings. Writes to a separate job folder without a native transcript. |
+| `--fast` | Use a single Whisper translation pass and its English timings. Writes to a separate job folder without a native transcript. Add `--raw` to ignore corrections. |
 | `--batch-size 8 --beam-size 3` | Try different decoding settings. Defaults are batch 4 and beam 5. Beam size can change the translation. |
 | `--language hi` | Override automatic detection, for example with `hi`, `fr` or `de`. Check low-confidence detections in the transcript. |
 | `--voice af_heart` | Single English Kokoro preset. Defaults to `af_sky` for `--raw` and `af_heart` otherwise. |
@@ -100,7 +103,7 @@ The CLI prints a job directory under `jobs/<video-id>/<source-hash>/`. Treat its
 - `transcript.jsonl` contains source phrases and global times. `recognition/` contains the original partition hypotheses.
 - `translations.jsonl` pairs each line with English, voice, attempts, measured samples, tempo, status and review notes. `clips/` stores WAVs and per-clip checkpoints. `batches/` stores validated translations.
 - `manifest.json` records settings and artifact hashes. `metrics.json` appends one record per attempt, including elapsed time, retries, cache hits and warnings. Early failures are logged one directory above the job. Stage times overlap. GPU peak is sampled device-wide every three seconds. Real-time factor is wall time divided by source duration.
-- If a line is too long, listen to its WAV and create `corrections.json` in the printed job directory. Copy the exact source text and provide a concise English line. Manual wording is preserved. Resume checks it against the same timing limit.
+- If a line is too long, listen to its WAV and create `corrections.json` in the printed job directory. Key each entry by line ID and provide a concise `english_text`. For `--fast`, copy the exact draft English from `transcript.jsonl` into `original_english_text`. For standard mode, copy the exact native `source_text`. Resume without `--raw` and keep the same voice to reuse untouched clips. Resume checks edits against the same timing limit.
 
 ```json
 {

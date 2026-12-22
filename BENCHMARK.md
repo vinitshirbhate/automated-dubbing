@@ -1,5 +1,57 @@
 # Hindi to English dubbing benchmark
 
+## Two-hour submission run
+
+The [source video](https://youtu.be/rGGvSHT0Hus) has a video stream duration of **2:00:51.200**. The run used Faster-Whisper Medium for direct Hindi-to-English speech translation on CUDA (batch 4, beam 5) and Kokoro ONNX on CUDA with one English voice, `af_sky`. Both model weights were already installed on the Windows workstation with an NVIDIA RTX 3060 Laptop GPU (6 GiB). Speaker diarization was disabled.
+
+| Measured stage | Wall time |
+| --- | ---: |
+| YouTube download and source checks | 59.36 s |
+| Audio extraction | 3.56 s |
+| Whisper translation, including model load | 101.48 s |
+| Initial Kokoro synthesis and timing checks | 320.27 s |
+| Two resumes, including cue regeneration and soundtrack assembly | 21.42 s |
+| MP4 export and validation | 100.70 s |
+| **Total measured processing time, including overhead** | **608.47 s (10:08.47)** |
+
+The total combines the fresh pass (**486.344 s**) and two resumes (**14.125 s** and **108.000 s**). It includes program time for the timing retries and excludes manual editing time and the separate stream hash check. Real-time factor was **0.084** (**11.92× real time**). Peak device-wide GPU memory was **2,008 MiB**, sampled every three seconds.
+
+The first pass synthesized 1,196 cues and stopped at the timing check. A timing fix normalized a one-millisecond overlap between two cues from the same speaker and joined ten fragments with sub-600 ms timing windows to nearby cues. I shortened 21 English lines. The first resume reused 1,154 clips and regenerated 32. Three edits still exceeded their windows, so I shortened them again. The final resume regenerated those three clips and reused the other 1,183.
+
+The [verified English MP4](rGGvSHT0Hus-optimized.mp4) contains **1,186 ready cues**, a single English AAC track and all **181,280** original frames at **1280 × 720**, 25 fps. Audio and video stream durations both measured 7,251.200 s. The video stream SHA-256 matched the source. The final run retained **117 advisory flags** for unusually short English clips. A bilingual review is needed to assess possible omissions, translation fidelity and voice naturalness.
+
+The [run metrics](jobs/rGGvSHT0Hus/e6ba5f959a94c7fc/fast/metrics.json) and [wording edits](jobs/rGGvSHT0Hus/e6ba5f959a94c7fc/fast/corrections.json) are in the local job directory. To process from scratch with the final wording edits and timing fix, keep the corrections in place and use a new output name. The corrections apply to the same downloaded source bytes and draft text.
+
+```powershell
+.\.venv\Scripts\python.exe main.py "https://youtu.be/rGGvSHT0Hus" --fast --voice af_sky --device cuda --tts-device cuda --output two-hour-repeat.mp4
+```
+
+## 34-minute submission run
+
+The [source video](https://youtu.be/uTMj5sEjY6c) runs **34:27.033**. Faster-Whisper Medium translated the Hindi audio directly in one pass on CUDA with batch 4 and beam 5. Kokoro ONNX used CUDA and one English voice, `af_sky`. Both models' weights were already installed. The benchmark ran on Windows with an NVIDIA GeForce RTX 3060 Laptop GPU (6 GiB).
+
+| Measured stage | Wall time |
+| --- | ---: |
+| YouTube download and source checks | 55.41 s |
+| Audio extraction | 1.09 s |
+| Whisper translation, including model load | 43.77 s |
+| Kokoro synthesis and timing checks | 117.77 s |
+| Resume, including resynthesizing six cues and assembling the soundtrack | 6.22 s |
+| MP4 export and validation | 58.41 s |
+| **Total measured processing time** | **283.77 s (4:43.77)** |
+
+The total is the sum of two measured runs, including overhead omitted from the stage rows. The fresh run stopped at the timing check after 219.14 s with zero cache hits. Six English cues were manually tightened to fit their windows. The 64.63 s resume reused 287 generated clips, the extracted WAV and the Whisper result. The total excludes manual editing time and the independent stream hash check. Real-time factor was **0.137** (7.28× real time). Peak device-wide GPU memory was **2,034 MiB** with three-second sampling.
+
+The [English MP4](uTMj5sEjY6c-optimized.mp4) contains 293 ready cues with zero timing warnings and one English AAC track. The video and audio durations differ by less than 1 ms. The original and final H.264 streams have matching SHA-256 hashes and all 62,011 frames at 1920 × 1080. These checks cover export integrity and the planned cue windows. Translation fidelity and voice naturalness have no bilingual listening scores for this run. Speaker diarization was disabled.
+
+The [raw metrics](jobs/uTMj5sEjY6c/63fbb4f92c0b3954/fast/metrics.json) and [six edits](jobs/uTMj5sEjY6c/63fbb4f92c0b3954/fast/corrections.json) are in the local job directory. To repeat with the same source bytes and edits, leave the corrections in place, omit `--resume` for fresh processing, and use a new output name.
+
+```powershell
+.\.venv\Scripts\python.exe main.py "https://youtu.be/uTMj5sEjY6c" --fast --voice af_sky --device cuda --tts-device cuda --output submission-repeat.mp4
+```
+
+## Five-minute development clip
+
 [Source video](https://youtu.be/9kvItuiSh2I) · 327.375 seconds · NVIDIA GeForce RTX 3060 Laptop GPU · Windows · Python 3.11
 
 ## Direct translation from audio

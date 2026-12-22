@@ -31,7 +31,11 @@ def edits(folder, lines):
     by_id = {line.id: line for line in lines}
     result = {}
     for key, pair in records.items():
-        if key not in by_id or pair["source_text"] != by_id[key].source_text:
+        if key not in by_id:
+            raise ValueError(f"Stale correction {key}. Check transcript.jsonl.")
+        line = by_id[key]
+        field = "source_text" if line.source_text else "original_english_text"
+        if pair.get(field) != (line.source_text or line.english_text):
             raise ValueError(f"Stale correction {key}. Check transcript.jsonl.")
         text = pair["english_text"].strip()
         if not text:

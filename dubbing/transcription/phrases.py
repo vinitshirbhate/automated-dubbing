@@ -56,14 +56,24 @@ def build(words, duration, *, direct=False, connected=()):
         lines.append(line)
     if not lines:
         raise ValueError("No usable speech. Choose a recording with dialogue.")
-    set_windows(lines, duration)
+    set_windows(lines, duration, allow_rounding_overlap=direct)
     return lines
 
 
-def set_windows(lines, duration):
+def set_windows(lines, duration, *, allow_rounding_overlap=False):
     for i, line in enumerate(lines):
         limit = lines[i + 1].start_ms if i + 1 < len(lines) else duration
         gap = limit - line.end_ms
+        if (
+            allow_rounding_overlap
+            and gap == -1
+            and i + 1 < len(lines)
+            and limit > line.start_ms
+            and line.speaker_id == lines[i + 1].speaker_id
+        ):
+            # A translated word's minimum one-millisecond span can cross the cue boundary.
+            line.end_ms = limit
+            gap = 0
         if gap < 0 and "overlapping source intervals" not in line.review_reason:
             line.flag("overlapping source intervals")
         line.window_ms = line.end_ms - line.start_ms + min(250, max(0, gap - 100))
