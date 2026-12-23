@@ -169,7 +169,10 @@ def recognize(
             )
             report.log(
                 task.capitalize(),
-                f"{model} {device} batch {batch} | {part.index + 1}/{len(cores)}",
+                f"{model} {device} · part {part.index + 1}/{len(cores)}",
+                completed=part.index,
+                total=len(cores) if len(cores) > 1 else None,
+                activity=True,
             )
             if cache.valid(name, key):
                 record = read(cache.folder / name)
@@ -196,5 +199,12 @@ def recognize(
                         "Uncertain language. Check transcript or supply --language."
                     )
             parts.append((part, [Word(**w) for w in record["words"]]))
+        if len(cores) > 1:
+            report.log(
+                task.capitalize(),
+                "Joining partitions",
+                completed=len(cores),
+                total=len(cores),
+            )
     report.data["language"] = language
     return join(parts, media.offset_ms, media.duration_ms)

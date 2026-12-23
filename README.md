@@ -11,6 +11,14 @@ Start in `E:\project\videodubbing`. The project uses uv, Python 3.11, FFmpeg, FF
 
 The default translator is multilingual Whisper Medium. It translates the audio directly into English on this computer. No Gemini key or IndicTrans2 installation is required. Run this example with the prepared environment.
 
+Run without arguments to paste a YouTube link, choose an output file and select the fast or review workflow.
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+Interactive runs show a Rich progress display with elapsed time per stage, download progress by stream, completed synthesis cues and reused clips. Stages without a measurable percentage show activity while they run. Use `--plain` for line-by-line logs. Redirected output uses plain logs automatically.
+
 ```powershell
 .\.venv\Scripts\python.exe main.py "https://youtu.be/9kvItuiSh2I" --raw --voice af_sky --resume --output dub.mp4
 ```

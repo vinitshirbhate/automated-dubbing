@@ -1,6 +1,6 @@
 # Optimized video dubbing system
 
-Open the [editable Excalidraw diagram](OPTIMIZED_PIPELINE.excalidraw) for a compact view of the processing stages and media flow.
+The [full Excalidraw architecture](SYSTEM_ARCHITECTURE.excalidraw) shows the system boundaries, data flow, job storage and design decisions. The [compact Excalidraw pipeline](OPTIMIZED_PIPELINE.excalidraw) shows the processing stages and media flow.
 
 ## 1. Purpose and scope
 

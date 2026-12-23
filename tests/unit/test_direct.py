@@ -115,7 +115,7 @@ def test_direct_overrun_never_calls_gemini(tmp_path):
         times={},
         data={"packages": {"kokoro-onnx": "test"}},
         warn=lambda *_: None,
-        log=lambda *_: None,
+        log=lambda *args, **kwargs: None,
     )
     cache = Cache(tmp_path, False, {"model": "small"})
     lines = pair_lines([Word(0, 1000, " Bonjour")], [Word(0, 1000, " Hello")], 1000)

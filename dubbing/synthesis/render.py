@@ -83,8 +83,10 @@ def render(lines, client, speech, cache, report, corrections):
     pending = deque()
     index = 0
     folder = cache.folder
+    reused = 0
 
     def finish():
+        nonlocal reused
         i, key, pcm, future = pending.popleft()
         line = lines[i]
         if pcm is not None:
@@ -100,12 +102,19 @@ def render(lines, client, speech, cache, report, corrections):
                 report,
                 line.id in corrections,
             )
+        else:
+            reused += 1
         if line.samples < 0.45 * 24 * (line.end_ms - line.start_ms):
             line.notes.append("Check unusually short translation")
             report.warn(f"{line.id} at {line.start_ms} ms sounds short. Check meaning.")
         if not line.review_reason:
             line.status = "ready"
-        report.log("Speech", f"{i + 1}/{len(lines)} {line.id} {line.status}")
+        report.log(
+            "Speech",
+            f"{i + 1}/{len(lines)} cues · {line.id} {line.status} · {reused} reused",
+            completed=i + 1,
+            total=len(lines),
+        )
 
     begin = time.monotonic()
     try:

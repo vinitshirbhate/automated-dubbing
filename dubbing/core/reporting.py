@@ -46,8 +46,9 @@ def gpu():
 
 
 class Report:
-    def __init__(self, start, resume):
+    def __init__(self, start, resume, *, display=None):
         self.start = start
+        self.display = display
         self.times = Counter()
         self.stop = threading.Event()
         self.data = {
@@ -71,10 +72,15 @@ class Report:
             if sample := gpu():
                 self.peak = max(self.peak, int(sample[1]))
 
-    def log(self, stage, message):
-        console.print(
-            f"[{time.monotonic() - self.start:7.1f}s] {stage}  {redact(message)}"
-        )
+    def log(self, stage, message, *, completed=None, total=None, activity=False):
+        detail = redact(message)
+        if self.display:
+            if activity or total is not None:
+                self.display.update(detail, completed=completed, total=total)
+                return
+            if stage == "Warning" and len(self.data["warnings"]) > 3:
+                return
+        console.print(f"[{time.monotonic() - self.start:7.1f}s] {stage}  {detail}")
 
     def warn(self, message):
         self.data["warnings"].append(redact(message))
@@ -83,12 +89,24 @@ class Report:
     @contextmanager
     def stage(self, name):
         self.data["stage"] = name
-        self.log(name, "Starting")
+        if self.display:
+            task = self.display.begin(name)
+        else:
+            self.log(name, "Starting")
         begin = time.monotonic()
+        state = "Done"
         try:
             yield
+        except KeyboardInterrupt:
+            state = "Stopped"
+            raise
+        except BaseException:
+            state = "Failed"
+            raise
         finally:
             self.times[name] += time.monotonic() - begin
+            if self.display:
+                self.display.end(task, state)
 
     def finish(self, folder):
         self.stop.set()

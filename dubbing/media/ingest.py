@@ -37,16 +37,31 @@ def video_id(url):
 def download(key, stage, report):
     from yt_dlp import YoutubeDL
 
-    last = -1
+    last = None
 
     def progress(event):
         nonlocal last
         total = event.get("total_bytes") or event.get("total_bytes_estimate")
-        if total and event["status"] == "downloading":
-            percent = int(100 * event.get("downloaded_bytes", 0) / total)
-            if percent // 10 != last:
-                report.log("Download", f"{percent}%")
-                last = percent // 10
+        info = event.get("info_dict", {})
+        stream = (
+            "Audio"
+            if info.get("vcodec") == "none"
+            else "Video"
+            if info.get("acodec") == "none"
+            else "Media"
+        )
+        if total and event["status"] in {"downloading", "finished"}:
+            downloaded = min(event.get("downloaded_bytes") or 0, total)
+            percent = min(100, int(100 * downloaded / total))
+            marker = (event.get("filename"), percent // 10)
+            if marker != last or report.display:
+                report.log(
+                    "Download",
+                    f"{stream} {percent}%",
+                    completed=downloaded,
+                    total=total,
+                )
+                last = marker
 
     runtimes = {name: {} for name in ("deno", "node") if shutil.which(name)}
     if not runtimes:
@@ -70,6 +85,7 @@ def download(key, stage, report):
     }
     with YoutubeDL(options) as client:
         client.extract_info(f"https://www.youtube.com/watch?v={key}", download=True)
+    report.log("Download", "Checking downloaded media", activity=True)
     files = [
         p
         for p in stage.glob("source.*")
@@ -89,6 +105,7 @@ def acquire(key, base, resume, report):
         path = local(record["file"], base)
         if path.is_file() and checksum(path) == record["sha256"]:
             report.data["source_reused"] = True
+            report.log("Download", "Reusing verified source", activity=True)
             return probe(path), record["sha256"]
         report.warn("Source missing or damaged. Downloading again.")
     with TemporaryDirectory(dir=base) as staging:

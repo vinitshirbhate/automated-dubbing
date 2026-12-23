@@ -134,10 +134,10 @@ def process(args, media, cache, report, client):
         report.log("Output", str(published))
 
 
-def run(args, key, start):
+def run(args, key, start, *, display=None):
     base = local("jobs") / key
     with job_lock(base):
-        report = Report(start, args.resume)
+        report = Report(start, args.resume, display=display)
         folder = base
         cache = None
         try:

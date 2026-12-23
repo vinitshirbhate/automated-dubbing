@@ -51,11 +51,13 @@ flowchart LR
 
 ### Application modules
 
-The six `__init__.py` files mark and describe the `dubbing`, `core`, `media`, `transcription`, `translation` and `synthesis` packages.
+The `__init__.py` files mark and describe the `dubbing`, `core`, `media`, `transcription`, `translation`, `synthesis` and `ui` packages.
 
 | File | Responsibility |
 | --- | --- |
 | [dubbing/cli.py](dubbing/cli.py) | Parses flags, validates configuration and tools, and directs temporary files and model caches into the workspace. |
+| [dubbing/ui/prompts.py](dubbing/ui/prompts.py) | Guides terminal users through the source URL, output path, workflow and resume choice. |
+| [dubbing/ui/progress.py](dubbing/ui/progress.py) | Renders live stage states, elapsed time and measured work counts with Rich. |
 | [dubbing/pipeline.py](dubbing/pipeline.py) | Coordinates the stages, owns job state, applies text corrections and records completion or failure. |
 | [dubbing/benchmark.py](dubbing/benchmark.py) | Compares Whisper models and decoding settings on identical extracted audio. Full export timings come from the main CLI job metrics. |
 | [dubbing/core/records.py](dubbing/core/records.py) | Defines shared media, word, speaker-turn and cue records. |
@@ -85,6 +87,7 @@ The six `__init__.py` files mark and describe the `dubbing`, `core`, `media`, `t
 | [tests/unit/test_direct.py](tests/unit/test_direct.py) | Direct translation options, native and English alignment, pause handling, stale corrections and overrun behavior. |
 | [tests/unit/test_gemini.py](tests/unit/test_gemini.py) | Gemini response repair and invalid-credential handling with simulated responses. |
 | [tests/unit/test_render.py](tests/unit/test_render.py) | Clip recovery, corrupt checkpoints, interrupted synthesis, overruns and ordered assembly. |
+| [tests/unit/test_terminal.py](tests/unit/test_terminal.py) | Guided input, live progress states and backward-compatible direct CLI defaults. |
 | [tests/integration/test_media.py](tests/integration/test_media.py) | Real FFmpeg time adjustment, stream copy, audio offsets, ending preservation and export validation. |
 | [tests/integration/test_smoke.py](tests/integration/test_smoke.py) | Opt-in checks using real Whisper and Kokoro models on short English and French inputs. |
 

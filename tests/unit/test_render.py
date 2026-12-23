@@ -31,7 +31,7 @@ class FakeClient:
 
 def report():
     return SimpleNamespace(
-        log=lambda *_: None,
+        log=lambda *args, **kwargs: None,
         warn=lambda *_: None,
         times={},
         data={"retries": 0, "packages": {"kokoro-onnx": "test"}},

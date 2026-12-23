@@ -80,7 +80,8 @@ def test_offset_ending_and_stream_copy(tmp_path, suffix):
         assert len(pcm) == 96000 and not pcm[:12000].any() and not pcm[-12000:].any()
         assert pcm[12001] and pcm[60001]
     output = tmp_path / ("dub." + suffix)
-    assert export(media, timeline, output, False, SimpleNamespace(warn=print)) == output
+    report = SimpleNamespace(warn=print, log=lambda *args, **kwargs: None)
+    assert export(media, timeline, output, False, report) == output
     assert probe(output, verify=True).duration_ms == 4000
 
     def frame_hash(file):

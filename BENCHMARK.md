@@ -1,5 +1,7 @@
 # Hindi to English dubbing benchmark
 
+The [editable Excalidraw board](TECH_STACK_BENCHMARKS.excalidraw) brings together the tech stack, submission timings and development experiments.
+
 ## Two-hour submission run
 
 The [source video](https://youtu.be/rGGvSHT0Hus) has a video stream duration of **2:00:51.200**. The run used Faster-Whisper Medium for direct Hindi-to-English speech translation on CUDA (batch 4, beam 5) and Kokoro ONNX on CUDA with one English voice, `af_sky`. Both model weights were already installed on the Windows workstation with an NVIDIA RTX 3060 Laptop GPU (6 GiB). Speaker diarization was disabled.

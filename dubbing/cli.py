@@ -1,7 +1,9 @@
 import argparse
 import os
 import shutil
+import sys
 import time
+from contextlib import nullcontext
 from importlib.util import find_spec
 
 from dubbing.core.reporting import console, redact
@@ -13,8 +15,11 @@ def parser():
     cli = argparse.ArgumentParser(
         description="Dub a single YouTube video into English."
     )
-    cli.add_argument("url")
-    cli.add_argument("--output", default="dub.mp4")
+    cli.add_argument("url", nargs="?", help="YouTube URL. Omit for guided input.")
+    cli.add_argument(
+        "--output", help="Output path. Defaults to dub.mp4 for direct use."
+    )
+    cli.add_argument("--plain", action="store_true", help="Use line-by-line logs.")
     cli.add_argument(
         "--model",
         choices=["small", "medium", "large-v3-turbo", "large-v3"],
@@ -81,21 +86,28 @@ def configure():
     )
 
 
+def output_path(value, overwrite):
+    path = local(value)
+    if path.suffix.lower() not in {".mp4", ".mkv"} or path.is_relative_to(
+        local("jobs")
+    ):
+        raise ValueError("Choose an MP4 or MKV output outside the jobs directory.")
+    if path.exists() and not overwrite:
+        raise FileExistsError(
+            "Output exists. Use --overwrite or choose a new --output path."
+        )
+    return path
+
+
 def validate(args):
     key = video_id(args.url)
     if args.fast and args.translator != "whisper":
         raise ValueError("--fast is available only with --translator whisper.")
     if args.raw and args.translator == "gemini":
         raise ValueError("--raw requires a local translator.")
-    args.output = local(args.output)
-    if args.output.suffix.lower() not in {".mp4", ".mkv"} or args.output.is_relative_to(
-        local("jobs")
-    ):
-        raise ValueError("Choose an MP4 or MKV output outside the jobs directory.")
-    if args.output.exists() and not args.overwrite:
-        raise FileExistsError(
-            "Output exists. Use --overwrite or choose a new --output path."
-        )
+    args.output = output_path(
+        args.output if args.output is not None else "dub.mp4", args.overwrite
+    )
     if args.partition_seconds and args.partition_seconds < 15:
         raise ValueError("Choose a partition of at least 15 seconds or 0 to disable.")
     if args.speakers == "auto":
@@ -124,14 +136,29 @@ def validate(args):
 
 
 def main(argv=None):
-    start = time.monotonic()
     args = parser().parse_args(argv)
     try:
+        if args.url is None:
+            if not sys.stdin.isatty() or not console.is_terminal:
+                raise ValueError(
+                    "Provide a YouTube URL when running without a terminal."
+                )
+            from dubbing.ui.prompts import guide
+
+            try:
+                guide(args, console, output_path)
+            except EOFError:
+                console.print("Input closed.")
+                return 1
+        start = time.monotonic()
         configure()
         key = validate(args)
         from dubbing.pipeline import run
+        from dubbing.ui.progress import LiveProgress
 
-        run(args, key, start)
+        live = console.is_terminal and not console.is_dumb_terminal and not args.plain
+        with LiveProgress(console) if live else nullcontext() as display:
+            run(args, key, start, display=display)
     except KeyboardInterrupt:
         console.print("Interrupted. Run again with --resume.")
         return 130

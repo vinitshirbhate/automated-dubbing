@@ -72,6 +72,7 @@ def export(media, timeline, output, overwrite, report):
             )
         try:
             with atomic(path, replace=overwrite) as draft:
+                report.log("Export", f"Muxing {path.suffix[1:].upper()}", activity=True)
                 flags = (
                     ["-movflags", "+faststart"] if path.suffix.lower() == ".mp4" else []
                 )
@@ -95,6 +96,7 @@ def export(media, timeline, output, overwrite, report):
                     *flags,
                     draft,
                 )
+                report.log("Export", "Decoding and verifying the draft", activity=True)
                 verify(media, draft, timeline)
             return path
         except MediaError as exc:
