@@ -37,6 +37,35 @@ uv sync --managed-python --locked --extra cuda
 
 The first run downloads the video and missing model weights. Local inference can run offline once cached. Only the optional `--translator gemini` path sends text, context, IDs and timing budgets to Gemini, including prior wording for rewrites. That option requires `GEMINI_API_KEY` in the environment and can incur API charges.
 
+## Optional FastAPI server
+
+Install the API dependencies and start the server from the project directory. Omit `--extra cuda` for a CPU-only installation. See the next section for Kokoro CUDA setup.
+
+```powershell
+uv sync --managed-python --locked --extra api --extra cuda
+.\.venv\Scripts\python.exe -m uvicorn dubbing.api:app --host 127.0.0.1 --port 8000
+```
+
+Open [interactive API docs](http://127.0.0.1:8000/docs), or submit a job from PowerShell.
+
+```powershell
+$api = "http://127.0.0.1:8000"
+$job = Invoke-RestMethod "$api/jobs" -Method Post -ContentType "application/json" `
+  -Body (@{ url = "https://youtu.be/9kvItuiSh2I"; resume = $true } | ConvertTo-Json)
+$state = Invoke-RestMethod "$api/jobs/$($job.id)"
+$state
+# Once status is complete
+Invoke-WebRequest "$api$($state.output_url)" -OutFile "downloaded-dub.mp4"
+```
+
+| Route | Purpose |
+| --- | --- |
+| `POST /jobs` | Returns HTTP 202 with a job ID. Requires `url`. Optional fields are `model`, `device`, `tts_device`, `fast` and `resume`. |
+| `GET /jobs/{id}` | Shows queued, running, complete or failed status. During processing it reports the current stage and progress where measurable. |
+| `GET /jobs/{id}/output` | Downloads the verified export. Returns HTTP 409 until an output is available. |
+
+Jobs use Whisper Medium with fast mode by default. One job runs at a time per server process. Keep Uvicorn at its default of one worker and bind to localhost for this unauthenticated API. Job IDs and queue state are kept in memory. Exports and pipeline checkpoints stay on disk, and a new request with `resume: true` can reuse compatible checkpoints after a restart.
+
 ## Optional GPU and Hindi translation runtimes
 
 After installing the Windows CUDA extra and setting the project-local uv directories above, install CUDA 12 ONNX Runtime into its own directory. This keeps the two ONNX Runtime builds from overwriting each other.

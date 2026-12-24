@@ -132,6 +132,7 @@ def process(args, media, cache, report, client):
         }
         cache.flush()
         report.log("Output", str(published))
+    return published
 
 
 def run(args, key, start, *, display=None):
@@ -171,7 +172,7 @@ def run(args, key, start, *, display=None):
                     "partition_seconds": args.partition_seconds,
                 }
                 cache = Cache(folder, args.resume, settings)
-            process(args, media, cache, report, client)
+            published = process(args, media, cache, report, client)
             report.data["status"] = "complete"
         except KeyboardInterrupt:
             report.data["status"] = "interrupted"
@@ -186,3 +187,4 @@ def run(args, key, start, *, display=None):
         finally:
             report.data["cache_hits"] = cache.hits if cache else 0
             report.finish(folder)
+        return published

@@ -17,6 +17,7 @@ pytest-cache-files-*/
 .ruff_cache/
 .env
 jobs/
+.api-output/
 *.mp4
 *.mkv
 *.webm
