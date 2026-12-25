@@ -39,6 +39,8 @@ The first run downloads the video and missing model weights. Local inference can
 
 ## Optional FastAPI server
 
+The [React frontend](frontend/README.md) uses this server to submit links, follow job progress, and download verified dubs.
+
 Install the API dependencies and start the server from the project directory. Omit `--extra cuda` for a CPU-only installation. See the next section for Kokoro CUDA setup.
 
 ```powershell
