@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, downloadDub, getDub, submitDub, type DubJob } from "../api";
+import { CueEditor } from "../cue-editor";
 
 const jobKey = "video-dubbing.last-job";
 const stages = [
@@ -38,9 +39,10 @@ function JobStatus({ job, connection }: { job: DubJob | null; connection: string
     ? Math.round(Math.min(100, Math.max(0, 100 * completed / total)))
     : 0;
   const badge = !job ? "Ready" : {
-    queued: "Queued", running: "Running", complete: "Complete", failed: "Failed",
+    queued: "Queued", running: "Running", complete: "Complete", failed: "Failed", needs_review: "Needs review",
   }[job.status];
   const title = job?.status === "complete" ? "Your dub is ready"
+    : job?.status === "needs_review" ? "Some cues need review"
     : job?.status === "failed" ? "Dubbing stopped"
     : job?.status === "queued" ? "Waiting to start"
     : job?.status === "running" ? (stages[stageIndex]?.[1] ?? "Starting the pipeline")
@@ -56,6 +58,7 @@ function JobStatus({ job, connection }: { job: DubJob | null; connection: string
         <p>{job?.error || connection || job?.detail || (
           job?.status === "complete" ? "The export passed verification." :
           job?.status === "queued" ? "This job will start when a worker is available." :
+          job?.status === "needs_review" ? "Review the flagged cues below to continue." :
           job ? "Checking for updates…" : "Your dubbing progress will appear here."
         )}</p>
       </div>
@@ -93,6 +96,8 @@ export default function Home() {
   const [error, setError] = useState("");
   const [connection, setConnection] = useState("");
   const activeId = job && (job.status === "queued" || job.status === "running") ? job.id : null;
+  const needsReview = job?.status === "needs_review";
+  const busy = submitting || !!activeId || needsReview;
 
   useEffect(() => {
     try {
@@ -114,7 +119,7 @@ export default function Home() {
         if (controller.signal.aborted) return;
         setJob(state);
         setConnection("");
-        if (state.status === "complete" || state.status === "failed") return;
+        if (state.status !== "queued" && state.status !== "running") return;
       } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
@@ -138,7 +143,7 @@ export default function Home() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || activeId) return;
+    if (busy) return;
     setSubmitting(true);
     setError("");
     try {
@@ -171,15 +176,15 @@ export default function Home() {
             <input id="url" name="url" type="url" required maxLength={2048}
               placeholder="https://youtu.be/…" value={url}
               onChange={(event) => setUrl(event.target.value)}
-              disabled={submitting || !!activeId} />
+              disabled={busy} />
             <label className="checkbox">
               <input type="checkbox" checked={resume}
                 onChange={(event) => setResume(event.target.checked)}
-                disabled={submitting || !!activeId} />
+                disabled={busy} />
               Reuse saved work for this video
             </label>
-            <button type="submit" disabled={submitting || !!activeId}>
-              {submitting ? "Submitting…" : activeId ? "Job in progress" : "Start dubbing"}
+            <button type="submit" disabled={busy}>
+              {submitting ? "Submitting…" : needsReview ? "Review needed" : activeId ? "Job in progress" : "Start dubbing"}
               <span aria-hidden="true">↗</span>
             </button>
             {error && <p className="error" role="alert">{error}</p>}
@@ -187,6 +192,14 @@ export default function Home() {
         </section>
         <JobStatus job={job} connection={connection} />
       </div>
+      {job && needsReview && (
+        <CueEditor key={job.id} job={job} onResume={setJob} onReset={() => {
+          remember(null);
+          setJob(null);
+          setError("");
+          setConnection("");
+        }} />
+      )}
     </main>
   );
 }

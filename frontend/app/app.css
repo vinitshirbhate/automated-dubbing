@@ -92,6 +92,18 @@ button:disabled { opacity: .68; cursor: wait; }
 .stages .current { color: var(--ink, #20251f); font-weight: 720; }
 .stages .current .stage-dot { border: 4px solid #69974c; }
 .download { margin-top: 20px; }
+.badge.needs_review { background: #fff1d8; color: #725014; }
+.cue-editor { margin-top: 20px; }
+.cue-editor > p, .cue p { color: var(--muted); line-height: 1.55; }
+.cue-list { display: grid; gap: 12px; margin: 20px 0; }
+.cue { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; }
+.cue-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: .875rem; }
+.cue-meta span { color: var(--muted); }
+.cue label { display: grid; gap: 6px; font-size: .875rem; }
+.cue textarea { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; color: inherit; font: inherit; resize: vertical; }
+.cue textarea:focus-visible { outline: 2px solid #567e38; outline-offset: 2px; }
+.cue audio { width: min(100%, 340px); }
+.cue-editor .secondary { margin-top: 12px; background: #f3f4ef; border-color: var(--border); }
 
 @media (max-width: 720px) {
   .shell { width: calc(100% - 36px); }
